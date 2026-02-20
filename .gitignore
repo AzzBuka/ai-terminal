@@ -1,0 +1,13 @@
+# PowerShell
+*.psm1
+*.psd1
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Windows
+Thumbs.db
+desktop.ini
