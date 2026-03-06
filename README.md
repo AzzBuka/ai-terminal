@@ -1,12 +1,39 @@
 # ai-terminal
 
-A lightweight PowerShell terminal assistant for Windows that converts natural language task descriptions into ready-to-run CMD / PowerShell commands using a local [Ollama](https://ollama.com) model.
+A Windows terminal AI assistant that converts natural language task descriptions into ready-to-run CMD / PowerShell commands using a local [Ollama](https://ollama.com) model.
 
-```
-ai.ps1 как узнать сколько свободного места на диске D
+Available in two variants — use whichever fits your workflow:
+
+| Variant | File | Usage |
+|---|---|---|
+| Standalone script | `script/ai.ps1` | Copy anywhere, run directly |
+| PowerShell cmdlet | `module/` | Install as module, use as `ai` or `Get-AICommand` |
+
+```powershell
+PS> ai как узнать сколько свободного места на диске D
 
 Command:
 Get-PSDrive D | Select-Object @{N='Free GB';E={[math]::Round($_.Free/1GB,2)}}
+```
+
+---
+
+## Repository structure
+
+```
+ai-terminal/
+├── core.ps1                    # Shared logic (Ollama query + response parser)
+├── Install.ps1                 # Interactive installer for both variants
+│
+├── script/
+│   └── ai.ps1                  # Standalone script — works without installation
+│
+├── module/
+│   ├── Get-AICommand.psm1      # PowerShell module
+│   └── Get-AICommand.psd1      # Module manifest
+│
+├── LICENSE
+└── .gitignore
 ```
 
 ---
@@ -16,88 +43,133 @@ Get-PSDrive D | Select-Object @{N='Free GB';E={[math]::Round($_.Free/1GB,2)}}
 - Windows 10 / 11
 - PowerShell 5.1+
 - [Ollama](https://ollama.com) running locally on `http://localhost:11434`
-- A compatible model pulled in Ollama (see below)
 
 ---
 
 ## Installation
 
-### 1. Install Ollama
-
-Download and install from [https://ollama.com](https://ollama.com), then pull a model:
-
-```powershell
-ollama pull qwen2.5-coder:7b
-```
-
-> Recommended models (best to good):
-> - `qwen2.5-coder:7b` — best balance of speed and accuracy for terminal tasks
-> - `qwen2.5-coder:14b` — more accurate, requires ~10 GB RAM
-> - `deepseek-coder-v2:16b` — very accurate, requires ~12 GB RAM
-
-### 2. Download the script
+### Option 1 — Automatic (both variants)
 
 ```powershell
 git clone https://github.com/YOUR_USERNAME/ai-terminal.git
 cd ai-terminal
+.\Install.ps1
 ```
 
-Or download `ai.ps1` directly.
+Install only one variant:
+```powershell
+.\Install.ps1 -Mode Script    # script only
+.\Install.ps1 -Mode Module    # cmdlet only
+.\Install.ps1 -Mode Both      # default
+```
 
-### 3. Allow script execution (if needed)
+### Option 2 — Manual (script)
+
+Just copy `script/ai.ps1` and `core.ps1` to any folder and run:
+```powershell
+.\ai.ps1 как узнать сколько свободного места на диске D
+```
+
+### Option 3 — Manual (module)
 
 ```powershell
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+$Dest = "$([Environment]::GetFolderPath('MyDocuments'))\PowerShell\Modules\Get-AICommand"
+New-Item -ItemType Directory -Force -Path $Dest
+Copy-Item module\Get-AICommand.psm1, module\Get-AICommand.psd1, core.ps1 -Destination $Dest
+Import-Module Get-AICommand
 ```
 
-### 4. (Optional) Add to PATH
+---
 
-To call `ai` from anywhere, add the script folder to your `$env:PATH` in your PowerShell profile:
+## Ollama setup
 
 ```powershell
-# Add to $PROFILE
-$env:PATH += ";C:\path\to\ai-terminal"
+# Install Ollama from https://ollama.com, then pull a model:
+ollama pull qwen2.5-coder:7b
 ```
+
+Recommended models:
+
+| Model | RAM | Notes |
+|---|---|---|
+| `qwen2.5-coder:7b` | ~6 GB | Recommended — fast and accurate |
+| `qwen2.5-coder:14b` | ~10 GB | More accurate |
+| `deepseek-coder-v2:16b` | ~12 GB | Best quality |
 
 ---
 
 ## Usage
 
-```powershell
-.\ai.ps1 <task description in Russian>
-```
-
-**Examples:**
+Both variants share the same parameters:
 
 ```powershell
-.\ai.ps1 как узнать сколько свободного места на диске D
-.\ai.ps1 показать список запущенных процессов отсортированных по памяти
-.\ai.ps1 найти все файлы больше 1гб на диске C
-.\ai.ps1 узнать внешний ip адрес
-.\ai.ps1 перезапустить службу spooler
+ai <task in Russian> [-Model <model>] [-OllamaUrl <url>] [-Execute]
 ```
 
-The script prints the suggested command — **you copy and run it yourself.**
+### Examples
+
+```powershell
+# Free disk space
+ai как узнать сколько свободного места на диске D
+
+# Top processes by memory
+ai показать топ процессов по памяти
+
+# Find large files
+ai найти все файлы больше 1гб на диске C
+
+# External IP
+ai узнать внешний ip адрес
+
+# Restart a service with auto-execute
+ai перезапустить службу spooler -Execute
+
+# Use a different model
+ai список активных сетевых соединений -Model qwen2.5-coder:14b
+
+# Verbose output
+ai показать список служб -Verbose
+
+# Pipe the command to clipboard (cmdlet only)
+ai найти большие файлы | Select-Object -ExpandProperty Command | clip
+```
+
+### Parameters
+
+| Parameter | Default | Description |
+|---|---|---|
+| `-Question` | required | Task description in Russian |
+| `-Model` | `qwen2.5-coder:7b` | Ollama model name |
+| `-OllamaUrl` | `http://localhost:11434/api/generate` | Ollama API endpoint |
+| `-Execute` | off | Ask to run the suggested command |
 
 ---
 
-## Configuration
+## Cmdlet-only features
 
-Open `ai.ps1` and edit the variables at the top:
+```powershell
+# Built-in help
+Get-Help Get-AICommand -Full
+Get-Help Get-AICommand -Examples
 
-| Variable     | Default                          | Description              |
-|--------------|----------------------------------|--------------------------|
-| `$OllamaUrl` | `http://localhost:11434/api/generate` | Ollama API endpoint |
-| `$Model`     | `qwen2.5-coder:7b`               | Model name               |
+# Returns PSCustomObject for pipeline use
+ai показать список служб | Select-Object Command
+```
+
+Output object:
+```
+Question : показать список служб
+Command  : Get-Service | Sort-Object Status -Descending | Format-Table -AutoSize
+Model    : qwen2.5-coder:7b
+```
 
 ---
 
-## How it works
+## Notes
 
-1. Your natural language task is embedded into an English system prompt
-2. The prompt is sent to Ollama via HTTP (no external dependencies)
-3. The response is cleaned of markdown, backticks, and `<think>` blocks
-4. The first command-like line is printed to the console
+- The script **only suggests** a command. You decide whether to run it.
+- `-Execute` flag asks for `y/N` confirmation before running anything.
+- Works with any Ollama-compatible model.
 
 ---
 
