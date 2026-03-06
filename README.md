@@ -73,7 +73,7 @@ Recommended models:
 ### 2. Clone and install
 
 ```powershell
-git clone https://github.com/YOUR_USERNAME/ai-terminal.git
+git clone https://github.com/AzzBuka/ai-terminal.git
 cd ai-terminal
 Get-ChildItem -Recurse | Unblock-File
 .\Install.ps1
