@@ -5,20 +5,39 @@
 param(
     [Parameter(Mandatory=$true, ValueFromRemainingArguments=$true)]
     [string[]]$Question,
-    [Parameter(Mandatory=$false)][string]$Model = "qwen2.5-coder:7b",
-    [Parameter(Mandatory=$false)][string]$OllamaUrl = "http://localhost:11434/api/generate",
-    [Parameter(Mandatory=$false)][switch]$Execute
+
+    [Parameter(Mandatory=$false)]
+    [ValidateSet("ollama","lmstudio")]
+    [string]$Backend = "ollama",
+
+    [Parameter(Mandatory=$false)]
+    [string]$Model,
+
+    [Parameter(Mandatory=$false)]
+    [string]$Url,
+
+    [Parameter(Mandatory=$false)]
+    [switch]$Execute
 )
 
 . "$PSScriptRoot\..\core.ps1"
 
+# Defaults per backend
+if ($Backend -eq "lmstudio") {
+    if (-not $Model) { $Model = "local-model" }
+    if (-not $Url)   { $Url   = "http://localhost:1234/v1/chat/completions" }
+} else {
+    if (-not $Model) { $Model = "qwen2.5-coder:7b" }
+    if (-not $Url)   { $Url   = "http://localhost:11434/api/generate" }
+}
+
 $QuestionText = $Question -join ' '
 
 try {
-    $Command = Invoke-OllamaQuery -QuestionText $QuestionText -Model $Model -OllamaUrl $OllamaUrl
+    $Command = Invoke-OllamaQuery -QuestionText $QuestionText -Model $Model -OllamaUrl $Url -Backend $Backend
 
     if (-not $Command) {
-        Write-Warning "Ollama returned no command."
+        Write-Warning "No command returned."
         exit 1
     }
 
@@ -38,7 +57,7 @@ try {
     }
 
 } catch [System.Net.WebException] {
-    Write-Error "Cannot connect to Ollama at $OllamaUrl - is Ollama running?"
+    Write-Error "Cannot connect to $Backend at $Url - is it running?"
     exit 1
 } catch {
     $err = $_.Exception.Message

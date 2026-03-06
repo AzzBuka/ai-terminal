@@ -4,26 +4,88 @@
 . "$PSScriptRoot\core.ps1"
 
 function Get-AICommand {
+    <#
+    .SYNOPSIS
+        Converts a natural language task description into a Windows CMD or PowerShell command.
+
+    .DESCRIPTION
+        Sends a task in Russian to a local Ollama or LM Studio instance and returns
+        a ready-to-run CMD or PowerShell command.
+
+    .PARAMETER Question
+        Task description in Russian.
+
+    .PARAMETER Backend
+        Backend to use: ollama (default) or lmstudio.
+
+    .PARAMETER Model
+        Model name. Defaults: ollama=qwen2.5-coder:7b, lmstudio=local-model.
+
+    .PARAMETER Url
+        API endpoint. Defaults: ollama=http://localhost:11434/api/generate,
+        lmstudio=http://localhost:1234/v1/chat/completions
+
+    .PARAMETER Execute
+        Ask for confirmation and execute the returned command.
+
+    .EXAMPLE
+        ai как узнать сколько свободного места на диске D
+
+    .EXAMPLE
+        ai показать топ процессов по памяти -Backend lmstudio
+
+    .EXAMPLE
+        ai перезапустить службу spooler -Execute
+
+    .EXAMPLE
+        Get-AICommand "список сетевых адаптеров" -Backend lmstudio -Model "qwen2.5-coder"
+
+    .NOTES
+        Ollama:    https://ollama.com
+        LM Studio: https://lmstudio.ai
+    #>
+
     [CmdletBinding()]
     [Alias("ai")]
     param(
         [Parameter(Mandatory=$true, Position=0, ValueFromRemainingArguments=$true)]
         [string[]]$Question,
-        [Parameter(Mandatory=$false)][string]$Model = "qwen2.5-coder:7b",
-        [Parameter(Mandatory=$false)][string]$OllamaUrl = "http://localhost:11434/api/generate",
-        [Parameter(Mandatory=$false)][switch]$Execute
+
+        [Parameter(Mandatory=$false)]
+        [ValidateSet("ollama","lmstudio")]
+        [string]$Backend = "ollama",
+
+        [Parameter(Mandatory=$false)]
+        [string]$Model,
+
+        [Parameter(Mandatory=$false)]
+        [string]$Url,
+
+        [Parameter(Mandatory=$false)]
+        [switch]$Execute
     )
 
+    # Defaults per backend
+    if ($Backend -eq "lmstudio") {
+        if (-not $Model) { $Model = "local-model" }
+        if (-not $Url)   { $Url   = "http://localhost:1234/v1/chat/completions" }
+    } else {
+        if (-not $Model) { $Model = "qwen2.5-coder:7b" }
+        if (-not $Url)   { $Url   = "http://localhost:11434/api/generate" }
+    }
+
     $QuestionText = $Question -join ' '
+
+    Write-Verbose "Backend:  $Backend"
     Write-Verbose "Model:    $Model"
-    Write-Verbose "Endpoint: $OllamaUrl"
+    Write-Verbose "Endpoint: $Url"
     Write-Verbose "Task:     $QuestionText"
 
     try {
-        $Command = Invoke-OllamaQuery -QuestionText $QuestionText -Model $Model -OllamaUrl $OllamaUrl
+        $Command = Invoke-OllamaQuery -QuestionText $QuestionText -Model $Model -OllamaUrl $Url -Backend $Backend
 
         if (-not $Command) {
-            Write-Warning "Ollama returned no command."
+            Write-Warning "No command returned."
             return
         }
 
@@ -46,10 +108,11 @@ function Get-AICommand {
             Question = $QuestionText
             Command  = $Command
             Model    = $Model
+            Backend  = $Backend
         }
 
     } catch [System.Net.WebException] {
-        Write-Error "Cannot connect to Ollama at $OllamaUrl - is Ollama running?"
+        Write-Error "Cannot connect to $Backend at $Url - is it running?"
     } catch {
         $err = $_.Exception.Message
         Write-Error "Error: $err"
